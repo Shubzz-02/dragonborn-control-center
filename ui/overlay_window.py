@@ -40,10 +40,12 @@ from commands.command_models import (
     ToggleCommand,
     UnlockWordCommand,
 )
+from commands.command_validator import CommandValidator
 from core.config import AppConfig
 from database.models import RecordRow, SearchQuery
 from services.history_service import HistoryService
 from services.item_search import ItemSearchService
+from services.preset_service import PresetService
 from ui.theme import PALETTE
 
 
@@ -95,15 +97,18 @@ class OverlayWindow(QWidget):
         config: AppConfig,
         search_service: ItemSearchService,
         history_service: HistoryService,
+        preset_service: PresetService | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.config = config
         self.search_service = search_service
         self.history_service = history_service
+        self.preset_service = preset_service
         self._drag_offset: QPoint | None = None
         self._search_rows: list[RecordRow] = []
         self._fav_rows: list[dict] = []
+        self._preset_rows: list[dict] = []
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -191,6 +196,11 @@ class OverlayWindow(QWidget):
         qlay = QVBoxLayout(quick_tab)
         qlay.setContentsMargins(8, 8, 8, 8)
         qlay.setSpacing(8)
+
+        self.save_banner_lbl = QLabel("Save stats: press F5 (Quicksave) in Skyrim to refresh")
+        self.save_banner_lbl.setStyleSheet(f"color: {PALETTE['gold']}; font-size: 11px;")
+        self.save_banner_lbl.setWordWrap(True)
+        qlay.addWidget(self.save_banner_lbl)
 
         attr_grid = QGridLayout()
         attr_grid.setSpacing(6)
@@ -321,7 +331,21 @@ class OverlayWindow(QWidget):
         slay.addLayout(act_row)
         tabs.addTab(search_tab, "Search")
 
-        # Tab 3: Favourites / Recent
+        # Tab 3: Launch Profiles / Presets
+        prof_tab = QWidget()
+        play = QVBoxLayout(prof_tab)
+        play.setContentsMargins(6, 6, 6, 6)
+        play.setSpacing(6)
+        self.profile_list = QListWidget()
+        self.profile_list.itemDoubleClicked.connect(lambda _: self._apply_selected_profile())
+        play.addWidget(self.profile_list, stretch=1)
+        b_run_prof = QPushButton("Apply Selected Profile")
+        b_run_prof.setObjectName("PrimaryButton")
+        b_run_prof.clicked.connect(self._apply_selected_profile)
+        play.addWidget(b_run_prof)
+        tabs.addTab(prof_tab, "Profiles")
+
+        # Tab 4: Favourites / Recent
         fav_tab = QWidget()
         flay = QVBoxLayout(fav_tab)
         flay.setContentsMargins(6, 6, 6, 6)
@@ -347,11 +371,27 @@ class OverlayWindow(QWidget):
         self.pin_check.setChecked(not self.config.overlay_auto_hide)
         self.apply_opacity()
 
+    def apply_save_snapshot(self, snap) -> None:
+        if snap is None:
+            return
+        a = snap.attributes
+        parts = [f"{snap.player_name} Lvl {snap.player_level}"]
+        if "health" in a:
+            parts.append(f"HP {a['health']:g}")
+        if "magicka" in a:
+            parts.append(f"MP {a['magicka']:g}")
+        if "stamina" in a:
+            parts.append(f"SP {a['stamina']:g}")
+        if "carryweight" in a:
+            parts.append(f"CW {a['carryweight']:g}")
+        self.save_banner_lbl.setText("  •  ".join(parts) + f"  ({snap.modified_time.split()[-1]})")
+
     def toggle_overlay(self) -> None:
         if self.isVisible():
             self.hide()
         else:
             self.refresh_header_hotkey()
+            self._reload_profiles()
             self._reload_favs()
             if not self._search_rows and not self.search_input.text():
                 self._run_search()
@@ -396,6 +436,32 @@ class OverlayWindow(QWidget):
         if 0 <= idx < len(self._search_rows):
             rec = self._search_rows[idx]
             cmds = build_commands_for_record(rec, quantity=self.qty_spin.value())
+            self._dispatch(cmds)
+
+    def _reload_profiles(self) -> None:
+        if self.preset_service is None:
+            self._preset_rows = []
+            self.profile_list.clear()
+            return
+        self._preset_rows = self.preset_service.list_presets()
+        startup = self.config.startup_preset_name.strip().lower()
+        self.profile_list.clear()
+        for p in self._preset_rows:
+            prefix = "★ " if startup and p["name"].strip().lower() == startup else ""
+            desc = f" — {p['description']}" if p.get("description") else ""
+            self.profile_list.addItem(f"{prefix}{p['name']}{desc}")
+
+    def _apply_selected_profile(self) -> None:
+        if self.preset_service is None:
+            return
+        idx = self.profile_list.currentRow()
+        if 0 <= idx < len(self._preset_rows):
+            preset = self._preset_rows[idx]
+            validator = CommandValidator(
+                max_quantity=self.config.max_quantity,
+                allowlisted_commands=self.config.allowlisted_commands,
+            )
+            cmds = self.preset_service.build_commands(preset, validator=validator)
             self._dispatch(cmds)
 
     def _reload_favs(self) -> None:

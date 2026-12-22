@@ -91,6 +91,14 @@ class SettingsPage(QWidget):
         lotxt_row.addWidget(b_lotxt)
         form.addRow("Manual loadorder.txt:", lotxt_row)
 
+        self.saves_dir_input = QLineEdit()
+        sdir_row = QHBoxLayout()
+        sdir_row.addWidget(self.saves_dir_input, stretch=1)
+        b_sdir = QPushButton("Browse...")
+        b_sdir.clicked.connect(self._browse_saves_dir)
+        sdir_row.addWidget(b_sdir)
+        form.addRow("Manual Saves Folder (.ess):", sdir_row)
+
         self.lang_combo = QComboBox()
         self.lang_combo.addItems(["English", "French", "German", "Spanish", "Italian", "Polish", "Russian", "Japanese", "Chinese"])
         form.addRow("Strings Language:", self.lang_combo)
@@ -221,6 +229,7 @@ class SettingsPage(QWidget):
         self.dir_input.setText(c.manual_skyrim_dir)
         self.plugins_txt_input.setText(c.manual_plugins_txt)
         self.lo_txt_input.setText(c.manual_loadorder_txt)
+        self.saves_dir_input.setText(c.manual_saves_dir)
         idx = self.lang_combo.findText(c.language)
         if idx >= 0:
             self.lang_combo.setCurrentIndex(idx)
@@ -282,6 +291,11 @@ class SettingsPage(QWidget):
         if path:
             self.dir_input.setText(path)
 
+    def _browse_saves_dir(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "Select Skyrim Saves Folder")
+        if path:
+            self.saves_dir_input.setText(path)
+
     def _browse_file(self, target: QLineEdit, title: str) -> None:
         path, _ = QFileDialog.getOpenFileName(self, f"Select {title}", "", "Text Files (*.txt);;All Files (*.*)")
         if path:
@@ -294,6 +308,7 @@ class SettingsPage(QWidget):
         c.manual_skyrim_dir = self.dir_input.text().strip()
         c.manual_plugins_txt = self.plugins_txt_input.text().strip()
         c.manual_loadorder_txt = self.lo_txt_input.text().strip()
+        c.manual_saves_dir = self.saves_dir_input.text().strip()
         c.language = self.lang_combo.currentText()
         c.mock_mode = self.mock_check.isChecked()
         c.console_key = self.console_key_input.text().strip() or "`"

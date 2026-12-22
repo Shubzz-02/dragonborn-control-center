@@ -100,6 +100,16 @@ def make_nav_icon(kind: str, color: str = PALETTE["gold"], size: int = 20) -> QI
         p.drawEllipse(QRectF(3 * m, 3 * m, 14 * m, 14 * m))
         p.drawLine(QPointF(10 * m, 6 * m), QPointF(10 * m, 10.5 * m))
         p.drawLine(QPointF(10 * m, 10.5 * m), QPointF(13.5 * m, 12.5 * m))
+    elif kind == "presets":
+        poly = QPolygonF([
+            QPointF(11.5 * m, 2.5 * m),
+            QPointF(5.5 * m, 11 * m),
+            QPointF(10 * m, 11 * m),
+            QPointF(8.5 * m, 17.5 * m),
+            QPointF(14.5 * m, 9 * m),
+            QPointF(10 * m, 9 * m),
+        ])
+        p.drawPolygon(poly)
     elif kind == "settings":
         p.drawEllipse(QRectF(6.5 * m, 6.5 * m, 7 * m, 7 * m))
         for deg in range(0, 360, 45):

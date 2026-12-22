@@ -22,13 +22,18 @@ def _utc_now_iso() -> str:
 _ALLOWED_SORT_COLUMNS = {
     "display_name": "r.display_name COLLATE NOCASE",
     "editor_id": "r.editor_id COLLATE NOCASE",
+    "category": "r.category COLLATE NOCASE",
     "resolved_form_id": "r.resolved_form_id",
     "record_type": "r.record_type",
     "source_plugin": "r.source_plugin COLLATE NOCASE",
     "damage": "COALESCE(r.damage, -1)",
+    "speed": "COALESCE(r.speed, -1)",
+    "reach": "COALESCE(r.reach, -1)",
+    "crit_damage": "COALESCE(r.crit_damage, -1)",
     "armor_rating": "COALESCE(r.armor_rating, -1)",
     "weight": "COALESCE(r.weight, -1)",
     "value": "COALESCE(r.value, -1)",
+    "value_weight": "CASE WHEN COALESCE(r.weight, 0) > 0 THEN COALESCE(r.value, 0) * 1.0 / r.weight ELSE -1 END",
     "spell_cost": "COALESCE(r.spell_cost, -1)",
     "actor_level": "COALESCE(r.actor_level, -1)",
 }

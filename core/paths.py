@@ -41,6 +41,11 @@ def get_local_skyrim_appdata_dir() -> Path:
     return Path.home() / ".local" / "share" / "Skyrim Special Edition"
 
 
+def get_skyrim_saves_dir() -> Path:
+    """Return Skyrim Special / Anniversary Edition's default Saves folder."""
+    return Path.home() / "Documents" / "My Games" / "Skyrim Special Edition" / "Saves"
+
+
 def get_config_path() -> Path:
     return get_app_data_dir() / "settings.json"
 

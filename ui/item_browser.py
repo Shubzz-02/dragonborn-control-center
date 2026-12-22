@@ -120,14 +120,32 @@ class ItemBrowserWidget(QWidget):
         self.sort_combo = QComboBox()
         self.sort_combo.addItem("Sort: Name (A–Z)", ("display_name", False))
         self.sort_combo.addItem("Sort: Name (Z–A)", ("display_name", True))
-        self.sort_combo.addItem("Sort: FormID", ("resolved_form_id", False))
+        self.sort_combo.addItem("Sort: FormID ↑", ("resolved_form_id", False))
+        self.sort_combo.addItem("Sort: FormID ↓", ("resolved_form_id", True))
+        self.sort_combo.addItem("Sort: Category (A–Z)", ("category", False))
+        self.sort_combo.addItem("Sort: Plugin (A–Z)", ("source_plugin", False))
         if self.show_damage:
             self.sort_combo.addItem("Sort: Base Damage ↓", ("damage", True))
+            self.sort_combo.addItem("Sort: Base Damage ↑", ("damage", False))
+            self.sort_combo.addItem("Sort: Speed ↓", ("speed", True))
+            self.sort_combo.addItem("Sort: Speed ↑", ("speed", False))
+            self.sort_combo.addItem("Sort: Reach ↓", ("reach", True))
+            self.sort_combo.addItem("Sort: Crit Damage ↓", ("crit_damage", True))
         if self.show_armor:
             self.sort_combo.addItem("Sort: Armour Rating ↓", ("armor_rating", True))
+            self.sort_combo.addItem("Sort: Armour Rating ↑", ("armor_rating", False))
+        if self.show_spell_cost:
+            self.sort_combo.addItem("Sort: Magicka Cost ↑", ("spell_cost", False))
+            self.sort_combo.addItem("Sort: Magicka Cost ↓", ("spell_cost", True))
+        if self.show_actor_level:
+            self.sort_combo.addItem("Sort: Level ↓", ("actor_level", True))
+            self.sort_combo.addItem("Sort: Level ↑", ("actor_level", False))
         self.sort_combo.addItem("Sort: Weight ↑", ("weight", False))
+        self.sort_combo.addItem("Sort: Weight ↓", ("weight", True))
         self.sort_combo.addItem("Sort: Value ↓", ("value", True))
-        self.sort_combo.currentIndexChanged.connect(self.refresh)
+        self.sort_combo.addItem("Sort: Value ↑", ("value", False))
+        self.sort_combo.addItem("Sort: Value / Weight ↓", ("value_weight", True))
+        self.sort_combo.currentIndexChanged.connect(self._on_sort_combo_changed)
         bar_layout.addWidget(self.sort_combo)
 
         self.fav_only_check = QCheckBox("Favourites")
@@ -147,6 +165,8 @@ class ItemBrowserWidget(QWidget):
         ]
         if self.show_damage:
             self.columns.append(("damage", "Base Dmg"))
+            self.columns.append(("speed", "Speed"))
+            self.columns.append(("crit", "Crit"))
         if self.show_armor:
             self.columns.append(("armor", "Armour"))
         if self.show_spell_cost:
@@ -159,6 +179,24 @@ class ItemBrowserWidget(QWidget):
             ("plugin", "Source Plugin"),
         ])
 
+        self._col_to_sort_key = {
+            "name": "display_name",
+            "category": "category",
+            "fid": "resolved_form_id",
+            "type": "record_type",
+            "damage": "damage",
+            "speed": "speed",
+            "crit": "crit_damage",
+            "armor": "armor_rating",
+            "cost": "spell_cost",
+            "level": "actor_level",
+            "weight": "weight",
+            "value": "value",
+            "plugin": "source_plugin",
+        }
+        self._sort_by = "display_name"
+        self._sort_desc = False
+
         self.table = QTableWidget(0, len(self.columns))
         self.table.setHorizontalHeaderLabels([c[1] for c in self.columns])
         self.table.setAlternatingRowColors(True)
@@ -169,6 +207,10 @@ class ItemBrowserWidget(QWidget):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(True)
+        header.setSortIndicator(1, Qt.SortOrder.AscendingOrder)
+        header.sectionClicked.connect(self._on_header_clicked)
         self.table.setColumnWidth(0, 32)
         self.table.setColumnWidth(1, 240)
         self.table.setColumnWidth(2, 100)
@@ -250,9 +292,47 @@ class ItemBrowserWidget(QWidget):
             self.plugin_combo.setCurrentIndex(idx)
         self.plugin_combo.blockSignals(False)
 
+    def _on_sort_combo_changed(self) -> None:
+        sort_by, sort_desc = self.sort_combo.currentData() or ("display_name", False)
+        self._sort_by = str(sort_by)
+        self._sort_desc = bool(sort_desc)
+        self._sync_sort_indicator()
+        self.refresh()
+
+    def _on_header_clicked(self, col_index: int) -> None:
+        if not (0 <= col_index < len(self.columns)):
+            return
+        col_key = self.columns[col_index][0]
+        sort_key = self._col_to_sort_key.get(col_key)
+        if not sort_key:
+            return
+        if self._sort_by == sort_key:
+            self._sort_desc = not self._sort_desc
+        else:
+            self._sort_by = sort_key
+            # Default numeric combat stats to descending (highest first)
+            self._sort_desc = sort_key in {"damage", "speed", "reach", "crit_damage", "armor_rating", "value", "actor_level"}
+        self._sync_sort_indicator()
+        # Keep sort combo synced when matching preset exists
+        match_idx = self.sort_combo.findData((self._sort_by, self._sort_desc))
+        if match_idx >= 0:
+            self.sort_combo.blockSignals(True)
+            self.sort_combo.setCurrentIndex(match_idx)
+            self.sort_combo.blockSignals(False)
+        self.refresh()
+
+    def _sync_sort_indicator(self) -> None:
+        header = self.table.horizontalHeader()
+        for idx, (col_key, _) in enumerate(self.columns):
+            if self._col_to_sort_key.get(col_key) == self._sort_by:
+                order = Qt.SortOrder.DescendingOrder if self._sort_desc else Qt.SortOrder.AscendingOrder
+                header.setSortIndicator(idx, order)
+                header.setSortIndicatorShown(True)
+                return
+        header.setSortIndicatorShown(False)
+
     def refresh(self) -> None:
         cat_val = self.category_combo.currentData()
-        sort_by, sort_desc = self.sort_combo.currentData() or ("display_name", False)
         query = SearchQuery(
             text=self.search_input.text(),
             record_types=self.default_record_types,
@@ -260,8 +340,8 @@ class ItemBrowserWidget(QWidget):
             source_plugin=self.plugin_combo.currentData() or "",
             effect_text=self.effect_input.text() if self.show_effect_filter else "",
             favourites_only=self.fav_only_check.isChecked(),
-            sort_by=sort_by,
-            sort_desc=sort_desc,
+            sort_by=self._sort_by,
+            sort_desc=self._sort_desc,
             limit=300,
             offset=0,
         )
@@ -294,6 +374,10 @@ class ItemBrowserWidget(QWidget):
                     item.setText(row.record_type)
                 elif key == "damage":
                     item.setText(f"{row.damage:g}" if row.damage is not None else "—")
+                elif key == "speed":
+                    item.setText(f"{row.speed:g}" if row.speed is not None else "—")
+                elif key == "crit":
+                    item.setText(str(row.crit_damage) if row.crit_damage is not None else "—")
                 elif key == "armor":
                     item.setText(f"{row.armor_rating:g}" if row.armor_rating is not None else "—")
                 elif key == "cost":

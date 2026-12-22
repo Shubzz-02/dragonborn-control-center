@@ -65,6 +65,7 @@ class AppConfig:
     manual_skyrim_dir: str = ""
     manual_plugins_txt: str = ""
     manual_loadorder_txt: str = ""
+    manual_saves_dir: str = ""
     language: str = "English"
     mock_mode: bool = False
 
@@ -115,6 +116,10 @@ class AppConfig:
     overlay_hotkey_vk: int = 0x77  # VK_F8
     overlay_opacity: int = 92      # 50..100%
     overlay_auto_hide: bool = True
+
+    # Launch profile / startup preset preferences
+    startup_preset_name: str = ""
+    auto_run_startup_preset: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

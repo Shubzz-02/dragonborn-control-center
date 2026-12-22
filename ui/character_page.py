@@ -74,6 +74,10 @@ class CharacterPage(QWidget):
             )
         )
         llay.addWidget(btn_set_lvl)
+        self.save_status_lbl = QLabel("Save snapshot: press F5 in Skyrim to load current stats")
+        self.save_status_lbl.setStyleSheet("color: #9aa1ae; font-size: 12px;")
+        llay.addSpacing(12)
+        llay.addWidget(self.save_status_lbl)
         llay.addStretch(1)
         root.addWidget(lvl_box)
 
@@ -82,7 +86,7 @@ class CharacterPage(QWidget):
         grid = QGridLayout(attr_box)
         grid.setSpacing(8)
         grid.addWidget(QLabel("Attribute"), 0, 0)
-        grid.addWidget(QLabel("Current (Ref)"), 0, 1)
+        grid.addWidget(QLabel("Current (from Save)"), 0, 1)
         grid.addWidget(QLabel("Target Value"), 0, 2)
         grid.addWidget(QLabel("Actions"), 0, 3)
 
@@ -184,6 +188,19 @@ class CharacterPage(QWidget):
         default_val = float(self.config.actor_value_resets.get(key, 100.0))
         self.attr_inputs[key][1].setValue(default_val)
         self._set_av(key, default_val, f"{label} Reset")
+
+    def apply_save_snapshot(self, snap) -> None:
+        if snap is None:
+            return
+        self.level_spin.setValue(max(1, int(snap.player_level)))
+        self.save_status_lbl.setText(
+            f"From save: {snap.player_name} • Lvl {snap.player_level} • {snap.modified_time} (press F5 to refresh)"
+        )
+        self.save_status_lbl.setStyleSheet("color: #e2c588; font-size: 12px;")
+        for av_key, val in snap.attributes.items():
+            if av_key in self.attr_inputs:
+                cur_spin, _tgt_spin = self.attr_inputs[av_key]
+                cur_spin.setValue(float(val))
 
     def reload(self) -> None:
         self._presets = self.preset_service.list_presets()

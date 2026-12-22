@@ -6,7 +6,7 @@ import logging
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -30,7 +30,7 @@ from commands.command_queue import CommandQueue
 from commands.hotkey_manager import GlobalHotkeyManager
 from commands.windows_controller import WindowsInputController
 from core.config import ConfigManager
-from core.paths import APP_NAME, APP_VERSION
+from core.paths import APP_NAME, APP_VERSION, get_skyrim_saves_dir
 from database.indexing_service import IndexingService
 from database.models import IndexSummary
 from database.repository import DatabaseRepository
@@ -39,6 +39,7 @@ from services.history_service import HistoryService
 from services.item_search import ItemSearchService
 from services.mock_data_service import create_mock_skyrim_fixture
 from services.preset_service import PresetService
+from services.save_watcher import SaveWatcherService
 from ui.alchemy_page import AlchemyPage
 from ui.armour_page import ArmourPage
 from ui.character_page import CharacterPage
@@ -48,6 +49,7 @@ from ui.icons import make_app_pixmap, make_nav_icon
 from ui.inventory_page import InventoryPage
 from ui.npcs_page import NpcsPage
 from ui.overlay_window import OverlayWindow
+from ui.presets_page import PresetsPage
 from ui.scripts_page import ScriptsPage
 from ui.settings_page import SettingsPage
 from ui.skills_page import SkillsPage
@@ -137,6 +139,7 @@ class MainWindow(QMainWindow):
         self.search_service = ItemSearchService(repository)
         self.history_service = HistoryService(repository)
         self.preset_service = PresetService(repository)
+        self.save_watcher = SaveWatcherService(self._resolve_saves_dir())
         self.command_queue = CommandQueue(self.config, repository, controller)
         self._index_worker: IndexWorker | None = None
         self._exec_worker: QueueExecutionWorker | None = None
@@ -146,7 +149,9 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(QIcon(make_app_pixmap(64)))
         self.resize(self.config.window_width, self.config.window_height)
 
-        self.overlay_window = OverlayWindow(self.config, self.search_service, self.history_service)
+        self.overlay_window = OverlayWindow(
+            self.config, self.search_service, self.history_service, preset_service=self.preset_service
+        )
         self.overlay_window.execute_commands_requested.connect(self._execute_commands_now)
         self.overlay_window.open_main_requested.connect(self._bring_main_to_front)
 
@@ -157,10 +162,21 @@ class MainWindow(QMainWindow):
         self._register_overlay_hotkey()
         self.refresh_detection()
         self._refresh_all_pages()
+        self._poll_save_snapshot(force=True)
+
+        # Lightweight 2-second mtime watcher: reads disk only after Skyrim writes a new save (F5/auto/manual).
+        self._save_timer = QTimer(self)
+        self._save_timer.setInterval(2000)
+        self._save_timer.timeout.connect(lambda: self._poll_save_snapshot(force=False))
+        self._save_timer.start()
 
         # If starting in mock mode and DB is empty, build synthetic fixture automatically.
         if self.config.mock_mode and int(self.repository.get_meta("record_count", "0") or 0) == 0:
             self.start_indexing(force_full=True)
+
+        # Schedule optional startup Launch Profile once the main window is shown.
+        if self.config.auto_run_startup_preset and self.config.startup_preset_name.strip():
+            QTimer.singleShot(1400, self._maybe_auto_run_startup_profile)
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -199,6 +215,7 @@ class MainWindow(QMainWindow):
         self.pages_stack = QStackedWidget()
 
         self.dashboard_page = DashboardPage()
+        self.presets_page = PresetsPage(self.config_manager, self.preset_service)
         self.weapons_page = WeaponsPage(self.search_service)
         self.bows_page = BowsAmmoPage(self.search_service)
         self.armour_page = ArmourPage(self.search_service)
@@ -215,6 +232,7 @@ class MainWindow(QMainWindow):
 
         nav_items = [
             ("Dashboard", "dashboard", self.dashboard_page),
+            ("Presets & Profiles", "presets", self.presets_page),
             ("Weapons", "sword", self.weapons_page),
             ("Bows & Ammo", "bow", self.bows_page),
             ("Armour & Shields", "shield", self.armour_page),
@@ -296,8 +314,12 @@ class MainWindow(QMainWindow):
         self.dashboard_page.launch_skyrim_clicked.connect(self._launch_skyrim)
         self.dashboard_page.execute_queue_clicked.connect(self._execute_queue)
         self.dashboard_page.restart_admin_clicked.connect(self._restart_as_admin)
+        self.dashboard_page.run_startup_profile_clicked.connect(self._run_startup_profile_manual)
+        self.dashboard_page.refresh_save_clicked.connect(lambda: self._poll_save_snapshot(force=True))
+        self.presets_page.presets_changed.connect(self._on_presets_changed)
 
         for page in (
+            self.presets_page,
             self.weapons_page,
             self.bows_page,
             self.armour_page,
@@ -328,7 +350,31 @@ class MainWindow(QMainWindow):
         self.overlay_btn.setText(f"Toggle Overlay ({self.config.overlay_hotkey_label})")
         self.overlay_window.refresh_header_hotkey()
         self._register_overlay_hotkey()
+        self.save_watcher.set_saves_dir(self._resolve_saves_dir())
+        self._poll_save_snapshot(force=True)
         self.refresh_detection()
+
+    def _resolve_saves_dir(self) -> Path:
+        if self.config.manual_saves_dir.strip():
+            return Path(self.config.manual_saves_dir.strip()).expanduser()
+        return get_skyrim_saves_dir()
+
+    def _poll_save_snapshot(self, force: bool = False) -> None:
+        if self.config.mock_mode:
+            return
+        snap = self.save_watcher.check_for_update(force=force)
+        if snap is not None:
+            self.dashboard_page.update_save_snapshot(snap)
+            self.character_page.apply_save_snapshot(snap)
+            self.skills_page.apply_save_snapshot(snap)
+            self.overlay_window.apply_save_snapshot(snap)
+            if force:
+                self.statusBar().showMessage(
+                    f"Loaded save '{snap.save_name}': {snap.player_name} Lvl {snap.player_level}, "
+                    f"CW {snap.attributes.get('carryweight', 0):g}."
+                )
+        elif force and self.save_watcher.latest_snapshot is None:
+            self.dashboard_page.update_save_snapshot(None)
 
     def _register_overlay_hotkey(self) -> None:
         if not self.config.overlay_enabled:
@@ -342,6 +388,53 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def _on_presets_changed(self) -> None:
+        self.character_page.reload()
+        if self.overlay_window.isVisible():
+            self.overlay_window._reload_profiles()
+
+    def _build_startup_profile_commands(self) -> tuple[str, list[BaseCommand]]:
+        name = self.config.startup_preset_name.strip()
+        if not name:
+            return "", []
+        preset = self.preset_service.get_preset(name)
+        if preset is None:
+            return name, []
+        from commands.command_validator import CommandValidator
+
+        validator = CommandValidator(
+            max_quantity=self.config.max_quantity,
+            allowlisted_commands=self.config.allowlisted_commands,
+        )
+        return name, self.preset_service.build_commands(preset, validator=validator)
+
+    def _run_startup_profile_manual(self) -> None:
+        name, cmds = self._build_startup_profile_commands()
+        if not name:
+            QMessageBox.information(
+                self,
+                "No Startup Profile",
+                "Select a Startup Profile on the 'Presets & Profiles' page first.",
+            )
+            return
+        if not cmds:
+            QMessageBox.warning(self, "Profile Empty or Missing", f"No commands found for startup profile '{name}'.")
+            return
+        self._execute_commands_now(cmds)
+
+    def _maybe_auto_run_startup_profile(self) -> None:
+        name, cmds = self._build_startup_profile_commands()
+        if not name or not cmds:
+            return
+        # Only auto-run if a running Skyrim process is actually found right now.
+        if not self.config.dry_run and self.controller.resolve_target() is None:
+            msg = f"Startup profile '{name}' skipped: Skyrim is not running yet (run it from Dashboard or F8 overlay)."
+            self.statusBar().showMessage(msg)
+            self.dashboard_page.append_log(msg)
+            return
+        self.dashboard_page.append_log(f"Auto-running startup profile '{name}' ({len(cmds)} commands)...")
+        self._start_exec_worker(commands=cmds, dry_run=self.config.dry_run)
 
     def _on_mock_mode_changed(self, enabled: bool) -> None:
         QMessageBox.information(
@@ -429,6 +522,7 @@ class MainWindow(QMainWindow):
         )
 
     def _refresh_all_pages(self) -> None:
+        self.presets_page.reload()
         self.weapons_page.reload()
         self.bows_page.reload()
         self.armour_page.reload()

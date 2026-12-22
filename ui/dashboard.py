@@ -42,6 +42,8 @@ class DashboardPage(QWidget):
     launch_skyrim_clicked = Signal()
     execute_queue_clicked = Signal()
     restart_admin_clicked = Signal()
+    run_startup_profile_clicked = Signal()
+    refresh_save_clicked = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -96,6 +98,12 @@ class DashboardPage(QWidget):
         info_lay.addWidget(QLabel("Last Command Execution:"), 2, 0)
         self.lbl_last_cmd = QLabel("None yet")
         info_lay.addWidget(self.lbl_last_cmd, 2, 1)
+
+        info_lay.addWidget(QLabel("Latest Save Snapshot:"), 3, 0)
+        self.lbl_save_snapshot = QLabel("No save loaded yet — press F5 (Quicksave) in Skyrim")
+        self.lbl_save_snapshot.setStyleSheet(f"color: {PALETTE['text_muted']};")
+        self.lbl_save_snapshot.setWordWrap(True)
+        info_lay.addWidget(self.lbl_save_snapshot, 3, 1)
         info_lay.setColumnStretch(1, 1)
         root.addWidget(info_card)
 
@@ -127,6 +135,16 @@ class DashboardPage(QWidget):
         btn_exec = QPushButton("Execute Queue")
         btn_exec.clicked.connect(self.execute_queue_clicked.emit)
         actions.addWidget(btn_exec)
+
+        self.btn_startup_profile = QPushButton("Run Startup Profile")
+        self.btn_startup_profile.setToolTip("Apply the Launch Profile selected on the Presets page.")
+        self.btn_startup_profile.clicked.connect(self.run_startup_profile_clicked.emit)
+        actions.addWidget(self.btn_startup_profile)
+
+        btn_ref_save = QPushButton("Refresh Save Stats")
+        btn_ref_save.setToolTip("Re-read the newest .ess save file (updates whenever you press F5 / save in Skyrim).")
+        btn_ref_save.clicked.connect(self.refresh_save_clicked.emit)
+        actions.addWidget(btn_ref_save)
 
         self.btn_admin = QPushButton("Restart as Admin")
         self.btn_admin.setToolTip("Required only if Skyrim is running as Administrator (Windows UIPI).")
@@ -208,6 +226,29 @@ class DashboardPage(QWidget):
     def set_progress(self, pct: int, message: str) -> None:
         self.progress_bar.setValue(max(0, min(100, pct)))
         self.progress_label.setText(message)
+
+    def update_save_snapshot(self, snap) -> None:
+        if snap is None:
+            self.lbl_save_snapshot.setText("No .ess save found yet — press F5 (Quicksave) in Skyrim.")
+            self.lbl_save_snapshot.setStyleSheet(f"color: {PALETTE['text_muted']};")
+            return
+        attrs = snap.attributes
+        parts = [f"{snap.player_name} (Lvl {snap.player_level}, {snap.player_race})"]
+        if "health" in attrs:
+            parts.append(f"HP {attrs['health']:g}")
+        if "magicka" in attrs:
+            parts.append(f"MP {attrs['magicka']:g}")
+        if "stamina" in attrs:
+            parts.append(f"SP {attrs['stamina']:g}")
+        if "carryweight" in attrs:
+            parts.append(f"CW {attrs['carryweight']:g}")
+        if snap.dragon_souls_collected is not None:
+            parts.append(f"Souls Collected {snap.dragon_souls_collected}")
+        if snap.gold_found is not None:
+            parts.append(f"Gold Found {snap.gold_found:,}")
+        parts.append(f"Saved {snap.modified_time}")
+        self.lbl_save_snapshot.setText("  •  ".join(parts))
+        self.lbl_save_snapshot.setStyleSheet(f"color: {PALETTE['gold_bright']};")
 
     def append_log(self, text: str) -> None:
         self.diag_log.append(text)

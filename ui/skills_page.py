@@ -41,6 +41,7 @@ class SkillsPage(QWidget):
         super().__init__(parent)
         self.config = config
         self.skill_spins: dict[str, QSpinBox] = {}
+        self.skill_current_labels: dict[str, QLabel] = {}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
@@ -64,15 +65,21 @@ class SkillsPage(QWidget):
         grid = QGridLayout(inner)
         grid.setSpacing(8)
         grid.addWidget(QLabel("Skill"), 0, 0)
-        grid.addWidget(QLabel("Target"), 0, 1)
-        grid.addWidget(QLabel("Actions"), 0, 2)
+        grid.addWidget(QLabel("Current (Save)"), 0, 1)
+        grid.addWidget(QLabel("Target"), 0, 2)
+        grid.addWidget(QLabel("Actions"), 0, 3)
 
         for row_i, (key, label) in enumerate(SKILLS, start=1):
             grid.addWidget(QLabel(label), row_i, 0)
+            cur_lbl = QLabel("—")
+            cur_lbl.setStyleSheet("color: #e2c588; font-weight: 600;")
+            grid.addWidget(cur_lbl, row_i, 1)
+            self.skill_current_labels[key] = cur_lbl
+
             spin = QSpinBox()
             spin.setRange(15, 1000)
             spin.setValue(int(self.config.skill_reset_value))
-            grid.addWidget(spin, row_i, 1)
+            grid.addWidget(spin, row_i, 2)
             self.skill_spins[key] = spin
 
             btns = QHBoxLayout()
@@ -102,7 +109,7 @@ class SkillsPage(QWidget):
                 )
             )
             btns.addWidget(b_q)
-            grid.addLayout(btns, row_i, 2)
+            grid.addLayout(btns, row_i, 3)
 
         scroll.setWidget(inner)
         sc_lay.addWidget(scroll, stretch=1)
@@ -152,6 +159,13 @@ class SkillsPage(QWidget):
         cmds = [cls(form_id=r.resolved_form_id, item_name=r.display_name, category="perks") for r, _ in items]
         if cmds:
             (self.commands_execute if execute else self.commands_queue).emit(cmds)
+
+    def apply_save_snapshot(self, snap) -> None:
+        if snap is None:
+            return
+        for key, lbl in self.skill_current_labels.items():
+            val = snap.skills.get(key)
+            lbl.setText(f"{val:g}" if val is not None else "—")
 
     def reload(self) -> None:
         self.perk_browser.reload_plugin_filter()

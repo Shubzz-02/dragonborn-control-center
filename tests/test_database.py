@@ -55,4 +55,14 @@ def test_indexing_search_and_incremental_skip(tmp_path: Path) -> None:
     assert len(favs) == 1
     assert favs[0].resolved_form_id == "FE000801"
 
+    # Sorting by damage, speed, armor_rating, weight, value, and value/weight ratio
+    by_dmg, _ = repo.search_records(SearchQuery(record_types=["WEAP"], sort_by="damage", sort_desc=True))
+    assert by_dmg[0].damage >= by_dmg[-1].damage
+    by_spd, _ = repo.search_records(SearchQuery(record_types=["WEAP"], sort_by="speed", sort_desc=True))
+    assert (by_spd[0].speed or 0) >= (by_spd[-1].speed or 0)
+    by_ar, _ = repo.search_records(SearchQuery(record_types=["ARMO"], sort_by="armor_rating", sort_desc=True))
+    assert (by_ar[0].armor_rating or 0) >= (by_ar[-1].armor_rating or 0)
+    by_vw, _ = repo.search_records(SearchQuery(record_types=["ARMO"], sort_by="value_weight", sort_desc=True))
+    assert len(by_vw) >= 2
+
     repo.close()

@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = "Dragonborn Control Center"
 APP_SLUG = "DragonbornControlCenter"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 APP_AUTHOR = "Personal Use Companion"
 
 

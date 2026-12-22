@@ -1,6 +1,6 @@
 [project]
 name = "dragonborn-control-center"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dynamic, standalone Windows desktop companion for Skyrim Anniversary Edition"
 requires-python = ">=3.12"
 dependencies = [

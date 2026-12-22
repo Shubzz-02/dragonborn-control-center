@@ -1,0 +1,6 @@
+# Dragonborn Control Center — Requirements
+PySide6>=6.7
+lz4>=4.3
+bethkit>=2.6
+pytest>=8.0
+pyinstaller>=6.10

@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller & build artifacts
+build/
+dist/
+dist_overlay/
+dist_*/
+*.exe
+*.manifest
+version_info.txt
+assets/app_icon.png
+assets/app_icon.ico
+
+# Local databases, logs, crash reports, user configs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+crash_*.txt
+settings.json
+data/
+
+# IDEs & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Temporary & scratch files
+tmp/
+*.tmp
+*.bak

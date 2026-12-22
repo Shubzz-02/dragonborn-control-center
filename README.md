@@ -1,6 +1,6 @@
 # Dragonborn Control Center
 
-I love playing games, and I recently started playing *The Elder Scrolls V: Skyrim Anniversary Edition*. I immediately fell in love with the game and its incredible community — and as an engineer, I genuinely admire the freedom the developers gave players to explore, tinker, and interact with the world.
+I love playing games, and I recently started playing *The Elder Scrolls V: Skyrim Anniversary Edition*. I immediately fell in love with the game and its incredible community and as an engineer, I genuinely admire the freedom the developers gave players to explore, tinker, and interact with the world.
 
 There are already plenty of amazing trainers, mods, and cheat menus out there, but most of them require creating accounts or installing Nexus Mods, Vortex, Mod Organizer 2, SKSE, or injected DLLs. I wanted something simpler and completely transparent: a **standalone, open-source desktop companion** where you don't need to install anything else. Just run it, let it scan your own Skyrim installation, pick what you want, and play.
 
